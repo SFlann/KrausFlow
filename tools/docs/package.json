@@ -1,0 +1,7 @@
+{
+  "name": "krausflow-docs-check",
+  "private": true,
+  "dependencies": {
+    "@mathjax/src": "4.1.3"
+  }
+}
