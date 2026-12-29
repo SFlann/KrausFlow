@@ -1,6 +1,7 @@
 """Check one release directory against this checkout. Requires Python 3.11+."""
 
 import argparse
+import hashlib
 import re
 import tarfile
 from email import policy
@@ -16,6 +17,9 @@ VERSION = PROJECT["version"]
 STEM = f"krausflow-{VERSION}"
 LICENSE = (ROOT / "LICENSE").read_bytes()
 BINDING = (ROOT / "python/krausflow/__init__.py").read_bytes()
+# The reviewed delvewheel 1.13.4 bootstrap adds krausflow.libs to the DLL search path.
+# A different loader needs review before we accept it in a release.
+WINDOWS_LOADER_SHA256 = "1b12c3bd9c317c9bd523ecfa02ac869cbbb3cfc836d944cd7072e32d59f8c145"
 PLATFORMS = {
     "linux": r"manylinux[\d_]+_x86_64",
     "macos": r"macosx_\d+_\d+_arm64",
@@ -77,6 +81,27 @@ def check_source(path):
         check_metadata(archive.extractfile(f"{STEM}/PKG-INFO").read(), path.name)
 
 
+def check_binding(wheel, info, tags):
+    """Compare the original Python bytes, including after Windows DLL repair."""
+    data = wheel.read("krausflow/__init__.py")
+    files = set(wheel.namelist())
+    libraries = {p for p in files if p.startswith("krausflow.libs/") and not p.endswith("/")}
+    if tags == "win_amd64" and f"{info}/DELVEWHEEL" in files:
+        require(
+            len(libraries) == 1
+            and re.fullmatch(r"krausflow\.libs/msvcp140-[a-f0-9]{32}\.dll", next(iter(libraries))),
+            f"{wheel.filename}: expected one bundled MSVC runtime",
+        )
+        before, start, tail = data.partition(b"\n# start delvewheel patch\n")
+        loader, end, after = tail.partition(b"# end delvewheel patch\n\n")
+        digest = hashlib.sha256(start + loader + end).hexdigest()
+        require(digest == WINDOWS_LOADER_SHA256, f"{wheel.filename}: unrecognised DLL loader")
+        data = before + after
+    else:
+        require(not libraries, f"{wheel.filename}: unexpected bundled libraries")
+    require(data == BINDING, f"{wheel.filename}: stale Python code")
+
+
 def check_wheel(path):
     name, version, python, abi, tags = path.stem.split("-")
     require((name, version, python) == ("krausflow", VERSION, abi), f"Wrong build: {path}")
@@ -84,7 +109,7 @@ def check_wheel(path):
     with ZipFile(path) as wheel:
         check_metadata(wheel.read(f"{info}/METADATA"), path.name)
         require(wheel.read(f"{info}/licenses/LICENSE") == LICENSE, f"{path}: wrong licence")
-        require(wheel.read("krausflow/__init__.py") == BINDING, f"{path}: stale Python code")
+        check_binding(wheel, info, tags)
         modules = [p for p in wheel.namelist() if p.startswith("krausflow/_native.")]
         require(
             len(modules) == 1 and modules[0].endswith((".so", ".pyd")), f"{path}: missing extension"

@@ -91,7 +91,9 @@ jobs:
           python -m pip install twine check-wheel-contents
           python tools/check_dist.py dist --full-matrix
           python -m twine check --strict dist/*
-          check-wheel-contents dist/*.whl
+          check-wheel-contents dist/*-manylinux*.whl dist/*-macosx*.whl
+          # The Windows DLL directory contains only the runtime verified by check_dist.py.
+          check-wheel-contents --toplevel krausflow/,krausflow.libs/ --ignore W010 dist/*-win_amd64.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-dist
