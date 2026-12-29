@@ -1,0 +1,15 @@
+name = "KrausFlow"
+uuid = "111ac444-a84a-4991-aa7d-8c2bf5313222"
+version = "0.2.0-alpha.2"
+
+[deps]
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+
+[compat]
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

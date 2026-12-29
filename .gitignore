@@ -1,0 +1,12 @@
+/build*/
+/dist/
+/deps/usr/
+/deps/build/
+/Manifest.toml
+*.egg-info/
+__pycache__/
+__kirincache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.DS_Store

@@ -1,0 +1,47 @@
+cmake_minimum_required(VERSION 3.18)
+project(KrausFlow VERSION 0.2.0 LANGUAGES CXX)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+if(SKBUILD AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+  Python_add_library(_native MODULE WITH_SOABI src/python.cpp src/damping.cpp src/kraus.cpp)
+  target_compile_features(_native PRIVATE cxx_std_17)
+  target_compile_definitions(_native PRIVATE KF_EMBED)
+  set_target_properties(_native PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+  target_include_directories(_native PRIVATE include)
+  install(TARGETS _native LIBRARY DESTINATION krausflow RUNTIME DESTINATION krausflow)
+  return()
+endif()
+
+add_library(krausflow SHARED src/damping.cpp src/kraus.cpp)
+add_library(KrausFlow::krausflow ALIAS krausflow)
+target_compile_features(krausflow PUBLIC cxx_std_17)
+target_compile_definitions(krausflow PRIVATE KF_BUILD)
+target_include_directories(krausflow PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+set_target_properties(krausflow PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION 1
+  CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+install(TARGETS krausflow EXPORT KrausFlowTargets)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/KrausFlow)
+set(config_dir "${CMAKE_INSTALL_LIBDIR}/cmake/KrausFlow")
+install(EXPORT KrausFlowTargets FILE KrausFlowConfig.cmake
+        NAMESPACE KrausFlow:: DESTINATION ${config_dir})
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/KrausFlowConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION} COMPATIBILITY SameMinorVersion)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/KrausFlowConfigVersion.cmake" DESTINATION ${config_dir})
+# A parent project owns its tests when this library is vendored.
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  return()
+endif()
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(test_native tests/native.cpp)
+  target_link_libraries(test_native PRIVATE KrausFlow::krausflow)
+  add_test(NAME damping COMMAND test_native)
+  add_executable(test_layer tests/layer.cpp)
+  target_link_libraries(test_layer PRIVATE KrausFlow::krausflow)
+  add_test(NAME layer COMMAND test_layer)
+endif()
