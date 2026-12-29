@@ -8,7 +8,7 @@ The claim supported by the current evidence is a compact dense implementation of
 
 Chen, Tan, Zhang, Wang, Wang and Guo, [Classical simulation of amplitude-damped bucket-brigade quantum random access memories via predictable branch evolution](https://arxiv.org/abs/2609.34935), submitted 28 September 2026, give an exact joint damping sampler in [Section IV D, Theorem 3](https://arxiv.org/pdf/2609.34935#page=6). Their construction uses a set of candidate sites and an auxiliary draw from the computational-basis probabilities. Only excited candidates jump. They apply the resulting product Kraus operator to the coherent state and normalize once.
 
-KrausFlow eliminates the auxiliary variable by marginalizing one low bit at a time. It samples $j_q$ from $P(j_q\mid j_{<q})$ with a fixed site-local uniform. For amplitude damping the two factorizations give exactly the same joint law,
+KrausFlow eliminates the auxiliary variable by marginalizing one low bit at a time. It samples $j_q$ from $P(j_q\mid j_0,\ldots,j_{q-1})$ with a fixed site-local uniform. For amplitude damping the two factorizations give exactly the same joint law,
 
 $$
 P(J)=\sum_{x:J\subseteq X(x)}|\psi_x|^2

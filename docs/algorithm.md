@@ -1,12 +1,12 @@
 # When can a Kraus layer be fused?
 
-A layer acts on $n$ qubits with a normalized dense input $\psi$ of length $N=2^n$. Site $q$ has matrices $K_{q,r}$ with $\sum_r K_{q,r}^\dagger K_{q,r}=I$. Each outcome label is local to its site. A vector of labels $j$ selects the product $K_j=\bigotimes_{q=n-1}^{0} K_{q,j_q}$. Its probability is $\|K_j\psi\|^2$. The returned trajectory is $K_j\psi/\|K_j\psi\|$.
+A layer acts on $n$ qubits with a normalized dense input $\psi$ of length $N=2^n$. Site $q$ has matrices $K_{q,r}$ with $\sum_r K_{q,r}^\dagger K_{q,r}=I$. Each outcome label is local to its site. A vector of labels $j$ selects the product $K_j=\bigotimes_{q=n-1}^{0} K_{q,j_q}$. Its probability is $\lVert K_j\psi\rVert^2$. The returned trajectory is $K_j\psi/\lVert K_j\psi\rVert$.
 
 Two different questions determine how much work is necessary.
 
 ## 1. Which information determines the outcome probabilities?
 
-When every effect $E_{q,r}=K_{q,r}^\dagger K_{q,r}$ is diagonal, define $w_{q,r,b}=(E_{q,r})_{bb}$ for $b\in\{0,1\}$. Then
+When every effect $E_{q,r}=K_{q,r}^\dagger K_{q,r}$ is diagonal, define $w_{q,r,b}=(E_{q,r})_{bb}$ for $b\in\lbrace 0,1\rbrace$. Then
 
 $$
 P(j)=\sum_x |\psi_x|^2 \prod_q w_{q,j_q,x_q}.
@@ -14,13 +14,13 @@ $$
 
 This is also a classical latent-variable model. Sampling $x$ with probability $|\psi_x|^2$ and then drawing outcomes independently from columns $w_{q,:,x_q}$ samples the correct joint law. The original coherent input must survive this process. Measuring the simulated qubits in the computational basis would destroy phase information.
 
-KrausFlow uses the chain rule on the same distribution. After resolving $q$ low bits, let $M_q(y)$ be the sum of the populations over those bits weighted by their selected outcomes, for each unresolved suffix $y$. Overall positive constants cancel. Initially $M_0(x)=|\psi_x|^2$. Write $g=\sum_y M_q(2y)$ and $e=\sum_y M_q(2y+1)$. The next conditional probability is
+KrausFlow uses the chain rule on the same distribution. After resolving $q$ low bits, let $M_q(y)$ be the sum of the populations over those bits weighted by their selected outcomes, for each unresolved suffix $y$. Overall positive constants cancel. Initially $M_0(x)=|\psi_x|^2$. Write $g=\sum_y M_q(2y)$ and $e=\sum_y M_q(2y+1)$. Given the outcomes on the preceding bits, the probability of outcome $r$ on bit $q$ is
 
 $$
-P(j_q=r\mid j_{<q})=\frac{w_{q,r,0}g+w_{q,r,1}e}{g+e}.
+P(j_q=r\mid j_0,\ldots,j_{q-1})=\frac{w_{q,r,0}g+w_{q,r,1}e}{g+e}.
 $$
 
-Use the supplied uniform to pick one outcome in operator order. Contract adjacent pairs in place,
+For the first bit there are no earlier outcomes to condition on. Use the supplied uniform draw to select an outcome in operator order. Then contract adjacent pairs in place.
 
 $$
 M_{q+1}(y)=w_{q,j_q,0}M_q(2y)+w_{q,j_q,1}M_q(2y+1).
@@ -65,16 +65,17 @@ The same quantum channel may admit different Kraus representations. A unitary ch
 
 [Prior art and positioning](prior-art.md) · [Benchmark methods](../benchmarks/README.md)
 
-<details>
-<summary>Optional extension · Using the kernel on a matrix product state</summary>
+---
 
 ## 4. How does a tensor network change the calculation?
+
+*Optional extension for matrix product states.*
 
 In a mixed-canonical matrix product state (MPS), let $A_{\ell x r}$ be the center tensor. Here $x$ labels $b$ physical qubits, and the two link indices label orthonormal states of the left and right environments. For any chosen product of local Kraus operators $K$ on the center,
 
 $$
-\|K\psi\|^2 = \sum_{\ell,y,r}\left|\sum_x K_{yx} A_{\ell x r}\right|^2
-            = \|K A\|_F^2.
+\lVert K\psi\rVert^2 = \sum_{\ell,y,r}\left|\sum_x K_{yx} A_{\ell x r}\right|^2
+            = \lVert K A\rVert_F^2.
 $$
 
 The equality follows by contracting the environment inner products to Kronecker deltas. For one qubit with damping probability $p$, the jump probability is therefore $p\sum_{\ell,r}|A_{\ell,1,r}|^2$. A tensor away from the center generally has a different environment metric. Applying this rule to arbitrary tensors can silently change the distribution.
@@ -82,5 +83,3 @@ The equality follows by contracting the environment inner products to Kronecker 
 The [Julia example](../examples/itensor.jl) places the physical indices first in column-major order. The flattened link labels are spectator bits with zero loss or identity channels. When the product of the link dimensions is not a power of two, we pad the spectator space to the next power of two with zeros. Local operators preserve this subspace. We unpack the normalized result and [move the center with ITensor](https://docs.itensor.org/ITensorMPS/stable/MPSandMPO.html) before scoring the next outcome. This carries the conditioning through the chain without a bond cutoff.
 
 For link dimensions $\chi_L,\chi_R$, one center uses $D=2^b\chi_L\chi_R$ amplitudes before padding and fewer than $2D$ afterwards. KrausFlow accepts at most $2^{18}$ padded amplitudes per call. The number of qubits in the chain may be much larger. For comparable link dimensions $\chi$, damping costs $O(2^b\chi^2)$ per center and moving the center by dense factorization typically costs $O(2^b\chi^3)$. Grouping reduces the number of moves but grows the local space exponentially. The [profile](../benchmarks/README.md#itensor-mps-sweeps) measures both the local call and the full sweep.
-
-</details>
