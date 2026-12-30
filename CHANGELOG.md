@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0a2 · Unreleased
+## 0.2.0a2 · 30 December 2026
+
+First public [PyPI release](https://pypi.org/project/krausflow/0.2.0a2/).
 
 - Reject a selected branch when its squared norm is too small for reliable normalisation. The damping, fused and sequential paths leave the caller's state and output buffers intact on failure. Added regression tests in C++, Python and Julia.
 - Include the MIT licence with the native SDK, source distribution and Python wheels. Use a self-contained description on PyPI.

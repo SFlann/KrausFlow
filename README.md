@@ -63,7 +63,15 @@ For $N=2^n$ amplitudes, the input lengths of the contractions sum to $N+N/2+\cdo
 
 The [Python extension](src/python.cpp) and [Julia wrapper](src/KrausFlow.jl) use the same C++ implementation. See the [Julia quick start](docs/build.md#julia) and [general layer example](examples/layer.jl).
 
-From a local checkout with Python 3.10+ and a C++17 compiler, run `python -m pip install .`. The extension holds the GIL on standard CPython. See [concurrency and buffer ownership](docs/build.md#concurrency-and-buffer-ownership) before parallelizing trajectories.
+Install the [research alpha from PyPI](https://pypi.org/project/krausflow/0.2.0a2/) with Python 3.10 or later.
+
+```sh
+python -m pip install krausflow==0.2.0a2
+```
+
+Wheels are available for CPython 3.10–3.14 on Linux x86-64, macOS arm64 and Windows x86-64. Building from source requires a C++17 compiler. From a local checkout, run `python -m pip install .`.
+
+The extension holds the GIL on standard CPython. See [concurrency and buffer ownership](docs/build.md#concurrency-and-buffer-ownership) before parallelizing trajectories.
 
 ```python
 import numpy as np
