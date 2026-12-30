@@ -6,9 +6,17 @@ C ABI · Python and Julia bindings · 1–18 qubits per dense call · Research a
 
 [C++ quick start](#quick-start) · [Algorithm](#how-the-dense-kernel-works) · [Python and Julia](#python-and-julia) · [Benchmarks](benchmarks/README.md) · [Prior art](docs/prior-art.md) · [Build and test](docs/build.md) · [Contributing](CONTRIBUTING.md)
 
-![Damping timings across four sizes for Python, NumPy and KrausFlow](benchmarks/figures/languages.png)
+## When should I use KrausFlow?
 
-On one Apple Silicon machine, the same 18-qubit damping algorithm took **126.73 ms in Python, 1.71 ms in NumPy and 0.74 ms through the C++ extension**. All three received identical states and random draws. The paired median gain over vectorized NumPy was **2.27×**. [Raw data and methodology](benchmarks/README.md#same-algorithm-different-implementations)
+Use it when you already have a dense state vector and want to sample independent single-qubit noise across several sites. For example, after an idle interval you can [convert each measured lifetime into a loss probability](#amplitude-damping-from-measured-lifetimes), protect a reference qubit and replay the trajectory from the same input and draws.
+
+- **Many active sites.** At 18 qubits the damping kernel was **5.20× faster** than a specialized per-site C++ loop with 16 noisy qubits. The direct loop won with one or two. [See the crossover](#where-does-the-speed-come-from).
+- **Other channels.** Pass local 2×2 matrices to `KrausLayer`. The [channel guide](#which-channels-benefit) explains which sets can use the fast path.
+- **Other representations.** For sparse states or an existing tensor network, time the update in your host first. KrausFlow works on dense buffers and does not simulate correlated multi-qubit noise.
+
+![Damping timings for Python, both NumPy implementations and KrausFlow, with a closer look at 18 qubits](benchmarks/figures/languages.png)
+
+At 18 qubits on one Apple Silicon machine, the same algorithm took **124.74 ms in Python, 1.23 ms with the faster NumPy implementation and 0.74 ms through the C++ extension**. Computing populations as `z.real**2 + z.imag**2` brought NumPy down from 1.62 ms with `np.abs(z)**2`. The paired median gain for C++ was **1.62×** against the faster implementation and 2.19× against the original. [Raw data and methodology](benchmarks/README.md#same-algorithm-different-implementations)
 
 ## Quick start
 
@@ -55,7 +63,7 @@ For $N=2^n$ amplitudes, the input lengths of the contractions sum to $N+N/2+\cdo
 
 The [Python extension](src/python.cpp) and [Julia wrapper](src/KrausFlow.jl) use the same C++ implementation. See the [Julia quick start](docs/build.md#julia) and [general layer example](examples/layer.jl).
 
-From a local checkout with Python 3.10+ and a C++17 compiler, run `python -m pip install .`.
+From a local checkout with Python 3.10+ and a C++17 compiler, run `python -m pip install .`. The extension holds the GIL on standard CPython. See [concurrency and buffer ownership](docs/build.md#concurrency-and-buffer-ownership) before parallelizing trajectories.
 
 ```python
 import numpy as np
@@ -111,7 +119,7 @@ The state can be entangled. The supplied channels must be independent across sit
 
 ![Active-site crossover in C++ and the separate comparison against Qulacs](benchmarks/figures/fusion.png)
 
-At 18 qubits with 16 active sites, combining the layer gave a **5.08×** paired speedup over a specialized sequential C++ implementation. That implementation won for one and two active qubits. A separate comparison against a prebuilt Qulacs 0.6.14 circuit gave **37.68×** for this particular damping layer. Both sides ran native code. This figure measures one operation and excludes the rest of the circuit.
+At 18 qubits with 16 active sites, combining the layer gave a **5.20×** paired speedup over a specialized sequential C++ implementation. That implementation won for one and two active qubits. A separate comparison against a prebuilt Qulacs 0.6.14 circuit gave **37.38×** for this particular damping layer. Both sides ran native code. This figure measures one operation and excludes the rest of the circuit.
 
 ## How does it compare with prior work?
 
@@ -136,7 +144,7 @@ The USTC sparse sampler won on sparsely occupied states. A dense implementation 
 
 ## Status
 
-Research alpha. The benchmark records describe version 0.2.0a1 on one macOS arm64 host. See the [changelog](CHANGELOG.md) for numerical safeguards added since those runs. Validate your channel and workload before relying on the results.
+Research alpha. The [benchmark records](benchmarks/README.md) cover version 0.2.0a2 on one macOS arm64 host. See the [changelog](CHANGELOG.md) for the numerical safeguards in this version. Validate your channel and workload before relying on the results.
 
 ## Optional tensor-network examples
 
@@ -147,11 +155,11 @@ The same C++ library can update the orthogonality center of a matrix product sta
 
 The [Julia adapter](examples/itensor.jl) supports damping and general single-qubit Kraus sets. Each center, including its links, can hold up to 262,144 complex amplitudes. [Setup](docs/build.md#itensor-matrix-product-states) · [Derivation](docs/algorithm.md#4-how-does-a-tensor-network-change-the-calculation) · [Measurements](benchmarks/README.md#itensor-mps-sweeps)
 
-For 48 qubits and bond dimensions 4–128, the paired speedup over direct Julia was 0.96–1.01× on ordinary one-site tensors. Center moves took 83–97% of a typical sweep.
+For 48 qubits and bond dimensions 4–128, the paired speedup over direct Julia was 0.97–1.03× on ordinary one-site tensors. Center moves took 83–96% of a typical sweep.
 
 ![ITensor sweep times and time spent moving the center](benchmarks/figures/itensor.png)
 
-At eight qubits per tensor and bond dimension 16, the local call gained 1.86× over direct Julia. The complete sweep gained 1.09× and still took 11.10 ms, compared with 3.94 ms for the one-qubit layout. Grouping and splitting were excluded.
+At eight qubits per tensor and bond dimension 16, the local call gained 1.86× over direct Julia. The complete sweep gained 1.10× and still took 12.29 ms, compared with 4.46 ms for the one-qubit layout. Grouping and splitting were excluded.
 
 ![Local and whole-sweep gains with grouped ITensor sites](benchmarks/figures/itensor-blocks.png)
 
@@ -162,11 +170,11 @@ At eight qubits per tensor and bond dimension 16, the local call gained 1.86× o
 
 The [quimb example](examples/quimb_mps.py) handles amplitude damping. [Setup](docs/build.md#python-matrix-product-states) · [Measurements](benchmarks/README.md#python-mps-sweeps-with-quimb)
 
-On the same 18-qubit input, dense KrausFlow took 1.09 ms, quimb with direct NumPy took 1.67 ms and quimb with KrausFlow took 1.60 ms. These inputs were prepared separately from the dense benchmark above. At 48 qubits the one-site MPS speedup over direct NumPy was 0.99–1.07×.
+On the same 18-qubit input, dense KrausFlow took 0.91 ms, quimb with direct NumPy took 1.61 ms and quimb with KrausFlow took 1.54 ms. These inputs were prepared separately from the dense benchmark above. At 48 qubits the one-site MPS speedup over direct NumPy was 0.99–1.14× across six bond dimensions. At every bond dimension the middle half of the paired ratios included 1×.
 
 ![Dense and quimb timings through 18 qubits and one-site results at 48 qubits](benchmarks/figures/quimb.png)
 
-With three physical qubits already grouped per tensor and bond dimension 16, the 48-qubit sweep took 2.24 ms. That gave a 1.34× gain over sequential NumPy and 1.42× over the same fused algorithm in NumPy. Grouping and splitting were excluded.
+With three physical qubits already grouped per tensor and bond dimension 16, the 48-qubit sweep took 2.40 ms. That gave a 1.37× gain over sequential NumPy and 1.46× over the same fused algorithm in NumPy. Grouping and splitting were excluded.
 
 ![Python sweep times and speedups within quimb and ITensor](benchmarks/figures/quimb-blocks.png)
 

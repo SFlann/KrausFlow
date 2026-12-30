@@ -43,8 +43,18 @@ def damp_python(state, losses, draws):
     return mask
 
 
-def damp_numpy(state, losses, draws):
-    mass = np.abs(state) ** 2
+def magnitude_squared(z):
+    """Original vectorized baseline."""
+    return np.abs(z) ** 2
+
+
+def component_squares(z):
+    """Compute the same populations without taking complex magnitudes."""
+    return z.real**2 + z.imag**2
+
+
+def damp_numpy(state, losses, draws, populations=component_squares):
+    mass = populations(state)
     if abs(mass.sum() - 1) > 1e-9:
         raise ValueError("norm")
     mask, n = 0, len(state)
@@ -85,10 +95,11 @@ def choose(ops, draw, total, weight):
     return last
 
 
-def fused(state, channels, draws, vectorized):
+def fused(state, channels, draws, populations=None):
     """Conditional populations, two product tables and XOR permutation."""
+    vectorized = populations is not None
     if vectorized:
-        mass = np.abs(state) ** 2
+        mass = populations(state)
         reduce_sum = np.sum
     else:
         mass = [abs(z) ** 2 for z in state.tolist()]
@@ -138,12 +149,13 @@ def fused(state, channels, draws, vectorized):
     return tuple(labels)
 
 
-def sequential(state, channels, draws, vectorized):
+def sequential(state, channels, draws, populations=None):
     """Full local matrix action, including phase-sensitive cross terms."""
+    vectorized = populations is not None
     x = state.copy() if vectorized else state.tolist()
 
     def norm(z):
-        return np.sum(np.abs(z) ** 2) if vectorized else sum(abs(a) ** 2 for a in z)
+        return np.sum(populations(z)) if vectorized else sum(abs(a) ** 2 for a in z)
 
     if abs(norm(x) - 1) > 1e-9:
         raise ValueError("norm")

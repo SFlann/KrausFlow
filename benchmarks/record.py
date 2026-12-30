@@ -4,9 +4,11 @@ import argparse
 import json
 import platform
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import numpy as np
+from krausflow import __version__
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("case", choices=["sequential", "ustc"])
@@ -30,6 +32,8 @@ samples = np.loadtxt(args.data, delimiter=None if native else ",", skiprows=0 if
 assert samples.shape == ((672, 8) if native else (60, 7))
 assert np.isfinite(samples).all()
 detail = {
+    "date": str(date.today()),
+    "version": __version__,
     "os": platform.platform(),
     "compiler": subprocess.check_output(["c++", "--version"], text=True).splitlines()[0],
     "bits": 14 if native else 18,

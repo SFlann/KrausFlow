@@ -69,6 +69,7 @@ def check_source(path):
         "test/*.jl",
         "tests/*.py",
         "tests/*.cpp",
+        "tests/*.hpp",
     ):
         files.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern))
     with tarfile.open(path) as archive:

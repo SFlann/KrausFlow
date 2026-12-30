@@ -199,6 +199,7 @@ def main():
         "quimb": quimb.__version__,
         "krausflow": krausflow.__version__,
         "threads": limits,
+        "fused_numpy_populations": "real**2 + imag**2",
         "warmups": WARMUPS,
         "repeats": REPEATS,
         "fixture_sha256": {

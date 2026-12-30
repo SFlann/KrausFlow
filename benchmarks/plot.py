@@ -74,43 +74,75 @@ def series(ax, x, y, label, color, marker):
 
 
 def language():
+    rows = [r for r in data("languages")["rows"] if r["model"] == "Damping"]
     f = canvas(
-        "The same damping algorithm in three implementations",
-        "Time per layer in microseconds  ·  lower is faster  ·  logarithmic scale",
+        "One damping algorithm, two NumPy baselines",
+        "Median time per layer  ·  identical states and draws  ·  lower is faster",
         1,
-        5.6,
+        5.95,
     )
-    ax = axis(f, [0.126, 0.20, 0.625, 0.47])
-    x = [6, 10, 14, 18]
+    ax = axis(f, [0.105, 0.196, 0.375, 0.393])
+    bars = axis(f, [0.582, 0.196, 0.362, 0.393])
+    panel_title(ax, "Across sizes  ·  µs, log scale")
+    panel_title(bars, "Detail at 18 qubits  ·  µs")
+    x = [r["n"] for r in rows]
     ax.set_yscale("log")
-    ax.set(xticks=x, xlim=(6, 18), ylim=(0.25, 275000), xlabel="Qubits")
+    ax.set(xticks=x, xlim=(5.7, 18.3), ylim=(0.25, 275000), xlabel="Qubits")
     ticks = [1, 10, 100, 1000, 10000, 100000]
     ax.set_yticks(ticks, [f"{t:,}" for t in ticks])
     ax.yaxis.set_minor_locator(NullLocator())
-    rows = [r for r in data("languages")["rows"] if r["model"] == "Damping"]
-    for key, color, mark, offset in [
-        ("Python", ORANGE, "^", 0),
-        ("NumPy", BLUE, "s", 5),
-        ("KrausFlow", TEAL, "o", -6),
-    ]:
-        vals = np.array([r["microseconds"][key] for r in rows])
-        y = np.median(vals, axis=1)
-        ax.fill_between(x, vals.min(1), vals.max(1), color=color, alpha=0.14, linewidth=0)
-        series(ax, x, y, key, color, mark)
-        ax.annotate(
-            f"{key}    {y[-1]:,.0f} µs",
-            (18, y[-1]),
-            xytext=(14, offset),
+    bars.grid(False)
+    bars.grid(axis="x", color=GRID)
+    bars.set_yticks([])
+    bars.set_ylim(-0.6, 2.65)
+    bars.set_xlabel("Time per layer")
+    methods = [
+        ("Python", "Python", ORANGE, "^"),
+        ("NumPy abs", "NumPy · abs²", PURPLE, "D"),
+        ("NumPy components", "NumPy · Re² + Im²", BLUE, "s"),
+        ("KrausFlow", "KrausFlow", TEAL, "o"),
+    ]
+    for j, (key, label, color, marker) in enumerate(methods):
+        times = np.array([r["microseconds"][key] for r in rows])
+        y = np.median(times, axis=1)
+        series(ax, x, y, label, color, marker)
+        if j == 0:
+            ax.annotate(
+                f"{y[-1]:,.0f} µs",
+                (x[-1], y[-1]),
+                xytext=(-10, 6),
+                textcoords="offset points",
+                va="center",
+                ha="right",
+                color=color,
+                weight="bold",
+            )
+            continue
+        pos = 3 - j
+        bars.barh(pos, y[-1], height=0.42, color=color)
+        bars.text(0, pos + 0.30, label, color=color, weight="bold", va="bottom", fontsize=10.5)
+        bars.annotate(
+            f"{y[-1]:,.0f}",
+            (y[-1], pos),
+            xytext=(6, 0),
             textcoords="offset points",
             va="center",
             weight="bold",
-            fontsize=11,
             color=color,
         )
+    bars.set_xlim(0, bars.get_xlim()[1] * 1.14)
+    f.legend(
+        *ax.get_legend_handles_labels(),
+        loc="center",
+        bbox_to_anchor=(0.5, 0.697),
+        ncol=4,
+        fontsize=10.5,
+        columnspacing=1.9,
+    )
     save(
         f,
         "languages",
-        "Medians of nine matched batches. Shading spans the observed range. State preparation and random draws are excluded.",
+        f"{rows[0]['repeats']} matched batches per size. Both NumPy versions use the same sampler. Only the population calculation changes.",
     )
 
 
@@ -130,7 +162,7 @@ def cost():
         series(a, active, y, label, color, mark)
     a.set(
         xlim=(0.7, 16.35),
-        ylim=(0, 4.1),
+        ylim=(0, max(4.1, 1.12 * np.median(arr[arr[:, 0] == 16, 2]))),
         xticks=active,
         yticks=[0, 1, 2, 3, 4],
         xlabel="Active qubits",
@@ -186,45 +218,90 @@ def cost():
 
 
 def general():
-    f = canvas(
-        "Four channels at 18 qubits",
-        "Median time per layer in milliseconds  ·  lower is faster  ·  logarithmic scale",
-        3,
-        5.6,
-    )
-    ax = axis(f, [0.21, 0.19, 0.717, 0.423])
     rows = [r for r in data("languages")["rows"] if r["n"] == 18]
-    y = np.arange(len(rows))[::-1]
-    names = ["Damping", "Thermal", "Pauli", "Weak X"]
-    ax.set_xscale("log")
-    ax.set(xlim=(0.42, 6000), ylim=(-0.6, 3.6))
-    ax.set_yticks(y, names)
-    ax.set_xticks([1, 10, 100, 1000], ["1 ms", "10 ms", "100 ms", "1,000 ms"])
-    ax.xaxis.set_minor_locator(NullLocator())
+    f = canvas(
+        "Four noise channels on the same 18-qubit state",
+        "Layer times in milliseconds  ·  paired speedups compare the same algorithm on the same draws",
+        3,
+        5.65,
+    )
+    # Put the medians beside ratios so nearby times remain legible on small screens.
+    table = f.add_axes([0.046, 0.195, 0.554, 0.439])
+    table.set_axis_off()
+    table.set(xlim=(0, 1), ylim=(-0.55, 3.7))
+    table.text(0, 3.66, "Channel", color=MUTED, fontsize=10.5)
+    columns = [
+        (0.41, "Python", "Python", ORANGE),
+        (0.61, "NumPy abs", "abs²", PURPLE),
+        (0.81, "NumPy components", "Re² + Im²", BLUE),
+        (0.99, "KrausFlow", "C++", TEAL),
+    ]
+    for x, _, label, color in columns:
+        table.text(x, 3.66, label, color=color, fontsize=10.5, ha="right", weight="bold")
+    ax = axis(f, [0.655, 0.195, 0.285, 0.439])
+    ax.set(yticks=[], ylim=(-0.55, 3.7))
     ax.grid(axis="x", color=GRID)
-    for key, color, marker in [
-        ("KrausFlow", TEAL, "o"),
-        ("NumPy", BLUE, "s"),
-        ("Python", ORANGE, "^"),
-    ]:
-        vals = [np.median(r["microseconds"][key]) / 1000 for r in rows]
-        ax.scatter(vals, y, color=color, marker=marker, s=66, label=key, zorder=4)
-        for i, v in enumerate(vals):
-            ax.annotate(
-                f"{v:,.2f}" if v < 10 else f"{v:,.1f}",
-                (v, y[i]),
-                textcoords="offset points",
-                xytext=(-3 if key == "KrausFlow" else 4, 11 if key != "NumPy" else -19),
-                ha="center",
-                fontsize=10.5,
-                weight="bold",
+    ax.axvline(1, ymax=0.945, color=MUTED, ls="--", lw=1.25)
+    ax.text(
+        0,
+        3.66,
+        "NumPy time ÷ C++ time",
+        color=INK,
+        fontsize=10.5,
+        weight="bold",
+        bbox={"fc": BG, "ec": "none", "pad": 2},
+    )
+    for i, row in enumerate(rows):
+        y = len(rows) - 1 - i
+        table.axhline(y + 0.48, lw=0.85, color=GRID)
+        table.text(0, y, row["model"], va="center", weight="bold", fontsize=11.5)
+        times = row["microseconds"]
+        for x, key, _, color in columns:
+            v = np.median(times[key]) / 1000
+            table.text(
+                x,
+                y,
+                f"{v:,.2f}",
+                va="center",
+                ha="right",
                 color=color,
+                weight="bold",
+                fontsize=11.5,
             )
-    ax.legend(loc="lower left", ncol=3, bbox_to_anchor=(-0.04, 1.04), columnspacing=2)
+        for key, color, shift, marker in [
+            ("NumPy abs", PURPLE, 0.16, "D"),
+            ("NumPy components", BLUE, -0.16, "s"),
+        ]:
+            ratios = np.array(times[key]) / times["KrausFlow"]
+            lo, mid, hi = np.quantile(ratios, [0.25, 0.5, 0.75])
+            ax.errorbar(
+                mid,
+                y + shift,
+                xerr=[[mid - lo], [hi - mid]],
+                color=color,
+                marker=marker,
+                capsize=3,
+                ms=6,
+                elinewidth=1.6,
+            )
+            ax.annotate(
+                f"{mid:.2f}×",
+                (hi, y + shift),
+                xytext=(7, 0),
+                textcoords="offset points",
+                ha="left",
+                va="center",
+                color=color,
+                weight="bold",
+                fontsize=10,
+            )
+    ax.set_xlim(0, max(2.5, ax.get_xlim()[1] * 1.19))
+    ticks = np.arange(1, ax.get_xlim()[1], 1)
+    ax.set_xticks(ticks, [f"{t:g}×" for t in ticks])
     save(
         f,
         "channels",
-        "Damping uses the dedicated kernel. Thermal and Pauli use four outcomes each. Weak X requires phase-sensitive sequential updates.",
+        "Purple and blue show the two NumPy baselines. Points give paired medians, whiskers the middle 50%. Above 1× favors C++.",
     )
 
 
@@ -286,7 +363,7 @@ def mps_times(rows, method, field="total_ns"):
     return np.array([[trial["records"][method][field] for trial in r["samples"]] for r in rows])
 
 
-def mps_panel(ax, title):
+def panel_title(ax, title):
     ax.text(0, 1.075, title, transform=ax.transAxes, weight="bold", fontsize=12)
 
 
@@ -334,8 +411,8 @@ def itensor():
     )
     a = axis(f, [0.086, 0.197, 0.366, 0.385])
     b = axis(f, [0.565, 0.197, 0.39, 0.385])
-    mps_panel(a, "Median sweep time  ·  ms, log scale")
-    mps_panel(b, "Median time shares with KrausFlow")
+    panel_title(a, "Median sweep time  ·  ms, log scale")
+    panel_title(b, "Median time shares with KrausFlow")
     mps_sweeps(f, a, rows, x, chi, "Bond dimension χ")
     a.set_yscale("log")
     a.set_yticks([2, 5, 10, 20, 50, 100, 200], ["2", "5", "10", "20", "50", "100", "200"])
@@ -380,8 +457,8 @@ def itensor_blocks():
     )
     a = axis(f, [0.082, 0.197, 0.368, 0.385])
     b = axis(f, [0.558, 0.197, 0.395, 0.385])
-    mps_panel(a, "Median sweep time  ·  ms, log scale")
-    mps_panel(b, "Direct Julia time ÷ KrausFlow time")
+    panel_title(a, "Median sweep time  ·  ms, log scale")
+    panel_title(b, "Direct Julia time ÷ KrausFlow time")
     mps_sweeps(f, a, rows, x, x, "Qubits per tensor")
     a.set_yscale("log")
     a.set_yticks([2, 5, 10, 20, 50], ["2", "5", "10", "20", "50"])
@@ -467,8 +544,8 @@ def quimb():
     )
     a = axis(f, [0.087, 0.193, 0.365, 0.378])
     b = axis(f, [0.566, 0.193, 0.381, 0.378])
-    mps_panel(a, "Same state  ·  median µs per layer")
-    mps_panel(b, "48 qubits  ·  NumPy time ÷ C++ time")
+    panel_title(a, "Same state  ·  median µs per layer")
+    panel_title(b, "48 qubits  ·  NumPy time ÷ C++ time")
     x = [r["n"] for r in small]
     for key, label, color, marker in [
         ("lean", "quimb + NumPy", BLUE, "s"),
@@ -512,15 +589,15 @@ def quimb_groups():
     x = np.array([r["width"] for r in rows])
     assert list(x) == [r["width"] for r in julia]
     f = canvas(
-        "Grouping three qubits gave the fastest Python sweep",
+        "How many qubits should share a tensor?",
         "48 qubits  ·  bond dimension 16  ·  the same input tensors and draws in Python and Julia",
         8,
         6.25,
     )
     a = axis(f, [0.076, 0.193, 0.389, 0.378])
     b = axis(f, [0.56, 0.193, 0.39, 0.378])
-    mps_panel(a, "quimb  ·  median ms per sweep")
-    mps_panel(b, "Direct loop time ÷ KrausFlow time")
+    panel_title(a, "quimb  ·  median ms per sweep")
+    panel_title(b, "Direct loop time ÷ KrausFlow time")
     for key, label, color, marker in [
         ("direct", "Sequential NumPy", BLUE, "s"),
         ("fused_numpy", "Fused NumPy", ORANGE, "^"),
@@ -532,7 +609,8 @@ def quimb_groups():
     a.set_yticks([2, 3, 5, 10, 20, 30], ["2", "3", "5", "10", "20", "30"])
     a.yaxis.set_minor_locator(NullLocator())
     a.set(xticks=x, xlim=(0.7, 8.3), ylim=(1.85, 33), xlabel="Qubits per tensor")
-    a.axvspan(2.72, 3.28, color=TEAL, alpha=0.08, lw=0)
+    fastest = x[np.argmin(np.median(mps_times(rows, "krausflow"), axis=1))]
+    a.axvspan(fastest - 0.28, fastest + 0.28, color=TEAL, alpha=0.08, lw=0)
     f.legend(
         *a.get_legend_handles_labels(),
         loc="center",

@@ -43,6 +43,8 @@ np.testing.assert_allclose(psi, [0, 0, -1j, 0])
 
 Each site accepts its own trace-preserving set of 2×2 Kraus matrices. Reuse the layer with new states and draws. Labels are zero-based within each set. Diagonal and anti-diagonal matrices support fused sampling. Other local operators use sequential complex updates.
 
+Calls are single-threaded and hold the GIL on standard CPython. Give each trajectory exclusive access to its state during the update. For parallel simulation in Python, benchmark batches of independent trajectories in separate processes.
+
 The state may be entangled. Use a normalized, writable, contiguous complex128 vector of length 2ⁿ for 1–18 qubits and separate contiguous float64 arrays for losses and draws. KrausFlow samples a specified channel. It does not integrate a master equation or implement correlated multi-qubit channels.
 
 [Source, C++ and Julia examples](https://github.com/SFlann/KrausFlow) · [Algorithm](https://github.com/SFlann/KrausFlow/blob/main/docs/algorithm.md) · [Benchmarks](https://github.com/SFlann/KrausFlow/tree/main/benchmarks)

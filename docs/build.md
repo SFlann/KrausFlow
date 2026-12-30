@@ -15,11 +15,10 @@ ctest --test-dir build -C Release --output-on-failure
 cmake --install build --config Release
 cmake -S examples -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
 cmake --build build/consumer --config Release
-./build/consumer/bell
-./build/consumer/idle
-./build/consumer/layer
-./build/consumer/abi
+ctest --test-dir build/consumer -C Release --output-on-failure
 ```
+
+The second CTest run executes all four standalone consumers against the installed library. On Windows, add the installation's `bin` directory to `PATH` before running them. In PowerShell from the checkout root, use `$env:PATH = "$PWD\build\prefix\bin;$env:PATH"`. The native CI jobs run both test suites and all four consumers on Linux, macOS and Windows.
 
 Use `find_package(KrausFlow CONFIG REQUIRED)` and `target_link_libraries(my_app PRIVATE KrausFlow::krausflow)`. For vendoring, replace the first line with `add_subdirectory(vendor/KrausFlow EXCLUDE_FROM_ALL)`. Standalone tests stay out of the parent project.
 
@@ -49,6 +48,12 @@ python examples/thermal.py
 
 To build the source archive and wheel locally, install `build` and run `python -m build`. The optional benchmark dependencies are in `.[benchmark]`. The [reproduction notes](../benchmarks/README.md) specify the timing scopes.
 
+### Concurrency and buffer ownership
+
+Each call runs on one CPU thread. On standard CPython, the extension holds the global interpreter lock (GIL) throughout `damp`, `damp_sites` and `KrausLayer.apply`. Python worker threads therefore serialize these calls in one interpreter. For independent trajectories, consider assigning batches to separate processes and measure the cost of transferring states. Each worker can construct its layer once and generate its own independent stream of draws.
+
+Native callers may run independent calls concurrently. Scratch storage belongs to one call. Keep each writable state and output buffer exclusive until the call returns, including across views, and keep all read-only inputs stable. The GIL cannot protect memory that another native thread accesses. A C++ `KrausLayer` can be shared read-only across workers with separate states.
+
 ## Julia
 
 Use Julia 1.10+ and build once locally or set `KRAUSFLOW_LIBRARY` to the installed shared library before starting Julia.
@@ -62,7 +67,7 @@ python tests/cross_language.py
 python tests/layer_parity.py
 ```
 
-The last two commands compare the installed Python wheel with the Julia library. From a different Julia environment, use `Pkg.develop(path="/absolute/path/to/KrausFlow")`. The two bindings agree on zero-based outcome labels. Julia's first array entry still has index 1.
+The last two commands compare the installed Python wheel with the Julia library. CI runs the binding tests and both comparisons on Julia 1.10 and 1.12. From a different Julia environment, use `Pkg.develop(path="/absolute/path/to/KrausFlow")`. The two bindings agree on zero-based outcome labels. Julia's first array entry still has index 1.
 
 ### ITensor matrix product states
 
